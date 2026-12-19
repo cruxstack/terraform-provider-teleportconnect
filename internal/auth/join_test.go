@@ -125,9 +125,10 @@ func issueTestSSHCert(t *testing.T) (crypto.Signer, []byte) {
 		t.Fatal(err)
 	}
 	cert := &ssh.Certificate{
-		Key:         pub,
-		CertType:    ssh.UserCert,
-		ValidBefore: ssh.CertTimeInfinity,
+		Key:             pub,
+		CertType:        ssh.UserCert,
+		ValidPrincipals: []string{"test"},
+		ValidBefore:     ssh.CertTimeInfinity,
 	}
 	if err := cert.SignCert(rand.Reader, caSigner); err != nil {
 		t.Fatal(err)
