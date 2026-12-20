@@ -1,35 +1,19 @@
-# Terraform Provider: teleportconnect
+# terraform-provider-teleportconnect
 
-`teleportconnect` provides Terraform-native, Teleport-mediated access to remote
-resources — database client credentials, database tunnels, and SSH tunnels —
-**without** requiring `tsh`, `jq`, or `bash` on the machine running Terraform.
+A Terraform provider for Teleport-brokered access to databases and SSH hosts:
+short-lived database certificates, database tunnels and SSH tunnels, without
+`tsh`, `jq` or `bash` on the machine running Terraform.
 
-It is the in-process equivalent of common `tsh` workflows:
+## Features
 
-| This provider                              | `tsh` equivalent                     |
-| ------------------------------------------ | ------------------------------------ |
-| `ephemeral.teleportconnect_db_certificate` | `tsh db login` + `tsh db config`     |
-| `ephemeral.teleportconnect_db_tunnel`      | `tsh proxy db --tunnel`              |
-| `ephemeral.teleportconnect_ssh_tunnel`     | `tsh ssh -N -L LOCAL:TARGET GATEWAY` |
-| `data.teleportconnect_database`            | `tsh db ls`                          |
-| `data.teleportconnect_node`                | `tsh ls`                             |
-| `data.teleportconnect_cluster`             | `tsh status` (cluster info + CA)     |
+- Certificates and tunnels are ephemeral resources, so keys never reach state
+- Joins from CI with GitHub, GitLab, Kubernetes or Spacelift, no `tbot` needed
+- Signs in with a local `tsh` profile, an identity file or inline identity data
+- Finds databases and nodes by name or labels
+- Works behind L7 load balancers with the ALPN connection upgrade
+- In-process equivalents of `tsh db login`, `tsh proxy db` and `tsh ssh -L`
 
-Because credentials and tunnels are modeled as
-[ephemeral resources](https://developer.hashicorp.com/terraform/language/resources/ephemeral),
-the issued certificates and private keys are never written to Terraform state.
-
-## Requirements
-
-- [Terraform](https://developer.hashicorp.com/terraform/downloads) >= 1.12
-  (ephemeral resources are required)
-- A reachable [Teleport](https://goteleport.com) cluster, **v15 or newer** (the
-  provider requests ECDSA P-256 user certificates, which require a modern auth
-  server)
-- Credentials for that cluster: a `tsh` profile, or an identity file from
-  `tctl auth sign` / `tbot`
-
-## Using the provider
+## Install
 
 ```hcl
 terraform {
@@ -37,7 +21,7 @@ terraform {
   required_providers {
     teleportconnect = {
       source  = "cruxstack/teleportconnect"
-      version = "~> 0.1"
+      version = "~> 0.3"
     }
   }
 }
@@ -47,6 +31,13 @@ provider "teleportconnect" {
   use_local_profile = true
 }
 ```
+
+Requires Terraform 1.12 or later, for ephemeral resources, and a Teleport
+cluster v15 or later. The provider's role must read `db_server` and `node`
+resources and issue certificates for the target databases and nodes; see the
+[Teleport RBAC guide](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/teleport-rbac).
+
+## Quickstart
 
 ### Authentication
 
@@ -59,7 +50,7 @@ Exactly one authentication method must be configured:
 | `identity_file_data`         | Inline identity file contents (PEM bundle). Marked sensitive.                                   |
 | `join_method` + `join_token` | Delegated Machine ID join for CI — the provider joins the cluster in-process, no `tbot` needed. |
 
-### CI / Machine ID join (no tbot, no identity file)
+### CI join with Machine ID
 
 For non-interactive runners, set `join_method` + `join_token`. The provider
 fetches the platform's OIDC/JWT identity token and joins the cluster in-process
@@ -75,10 +66,10 @@ provider "teleportconnect" {
 
 Supported methods: `github`, `gitlab`, `kubernetes`, `spacelift`. For GitHub
 Actions, the only extra requirement is `permissions: id-token: write` on the
-job. See the [CI usage guide](./docs/guides/ci.md) and the
-[join methods guide](./docs/guides/join-methods.md) for per-platform setup.
+job. See the [CI usage guide](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/ci) and the
+[join methods guide](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/join-methods) for per-platform setup.
 
-### Example: issue a database certificate
+### Issue a database certificate
 
 ```hcl
 data "teleportconnect_database" "main" {
@@ -92,7 +83,7 @@ ephemeral "teleportconnect_db_certificate" "main" {
 }
 ```
 
-### Example: open a database tunnel
+### Open a database tunnel
 
 ```hcl
 ephemeral "teleportconnect_db_tunnel" "main" {
@@ -110,7 +101,7 @@ provider "postgresql" {
 }
 ```
 
-### Example: open an SSH tunnel
+### Open an SSH tunnel
 
 ```hcl
 data "teleportconnect_node" "bastion" {
@@ -125,66 +116,48 @@ ephemeral "teleportconnect_ssh_tunnel" "db" {
 }
 ```
 
-See [`docs/`](./docs) for full reference documentation and the
-[`examples/`](./examples) directory for runnable configurations. For running the
-provider in CI (e.g. self-hosted GitHub Actions runners) against the
-`cyrilgdn/postgresql` provider, see the [CI usage guide](./docs/guides/ci.md).
+## Documentation
 
-## ALPN connection upgrade
+The [registry docs](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs) cover every resource and
+data source, and [`examples/`](examples) has runnable configurations.
 
-When the Teleport proxy sits behind an L7 load balancer (e.g. AWS ALB) that
-terminates TLS with its own certificate, Teleport's automatic ALPN probe can be
-fooled into using direct TLS routing, which then fails. Set
-`alpn_conn_upgrade = "yes"` to force the HTTPS connection upgrade in that case.
-The default (`auto`) probes the proxy; `no` forces direct TLS routing.
+| This provider                              | `tsh` equivalent                     |
+| ------------------------------------------ | ------------------------------------ |
+| `ephemeral.teleportconnect_db_certificate` | `tsh db login` + `tsh db config`     |
+| `ephemeral.teleportconnect_db_tunnel`      | `tsh proxy db --tunnel`              |
+| `ephemeral.teleportconnect_ssh_tunnel`     | `tsh ssh -N -L LOCAL:TARGET GATEWAY` |
+| `data.teleportconnect_database`            | `tsh db ls`                          |
+| `data.teleportconnect_node`                | `tsh ls`                             |
+| `data.teleportconnect_cluster`             | `tsh status` (cluster info + CA)     |
 
-## Teleport RBAC
+Guides:
 
-The credentials used by the provider need a role that allows, at minimum:
+- [Authentication](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/authentication)
+- [CI usage](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/ci)
+- [Join methods](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/join-methods)
+- [ALPN connection upgrade](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/alpn-conn-upgrade)
+- [Teleport RBAC](https://registry.terraform.io/providers/cruxstack/teleportconnect/latest/docs/guides/teleport-rbac)
 
-- reading `db_server` and `node` resources (for the data sources and protocol
-  lookup)
-- issuing user certificates scoped to the target databases / nodes and logins
+## Development
 
-See [`docs/guides/teleport-rbac.md`](./docs/guides/teleport-rbac.md) for a
-sample role.
-
-## Developing the provider
+Requires Go (version in `go.mod`), Terraform 1.12 or later, and `golangci-lint`
+for `make lint`.
 
 ```sh
-# build
-make build
-
-# install into the local Go bin for dev_overrides
-make install
-
-# format, lint, vet
-make fmt
-make lint
-
-# unit tests
-make test
-
-# acceptance tests (requires a live cluster + TF_ACC=1 + env vars)
-make testacc
-
-# regenerate registry docs from schema, examples, and templates/guides
-make docs
+make build          # build the provider binary
+make install        # install into the Go bin for dev_overrides
+make fmt            # format
+make lint           # golangci-lint run
+make vet            # go vet ./...
+make test           # unit tests, no network or cluster
+make testacc        # acceptance tests against a live cluster (TF_ACC=1)
+make testacc-local  # start a local single-node cluster, test, tear it down
+make docs           # regenerate docs/ from the schema, examples and templates
 ```
 
-### Running against a local cluster
-
-A single-node Teleport cluster for local acceptance/integration testing is
-provided under [`test/integration/`](./test/integration). See its README for the
-bootstrap steps.
-
-## Roadmap
-
-- Delegated Machine ID join methods (`iam`, `github`, `gcp`, ...) implemented
-  directly against the Teleport JoinService, removing the need for a `tbot`
-  sidecar.
-- Configurable key algorithm (RSA / ECDSA / Ed25519).
+The local cluster for `make testacc-local` lives in
+[`test/integration/`](test/integration); its README has the bootstrap steps.
 
 ## License
 
-[MPL-2.0](./LICENSE)
+Apache-2.0. See [LICENSE](LICENSE).

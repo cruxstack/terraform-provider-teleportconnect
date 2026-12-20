@@ -64,4 +64,13 @@ release:
   # draft: true
 
 changelog:
-  disable: true
+  sort: asc
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Bug Fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Other Changes
+      order: 999
